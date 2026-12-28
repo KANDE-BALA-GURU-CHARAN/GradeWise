@@ -6,7 +6,7 @@ import {
   ASSESSMENT_SCHEMES,
   SUBJECT_CATALOG,
   getSubjectsForBranchSemester,
-} from './config/branches';
+} from './config/branches.js';
 import {
   calculateCgpa,
   calculateSemesterFromMarks,
@@ -16,7 +16,7 @@ import {
   compareEstimateVsActual,
   evaluateCohortStats,
   simulateTargetSgpa,
-} from './gradingEngine';
+} from './gradingEngine.js';
 import type { CohortDataset, SemesterRecord, SubjectDefinition } from './types';
 
 const theorySubj: SubjectDefinition = {

@@ -5,7 +5,7 @@ import {
   DEFAULT_GRADING_RULE,
   ILLUSTRATIVE_RELATIVE_RULE,
   OFFICIAL_BRANCHES,
-} from '../config/branches';
+} from '../config/branches.js';
 import type {
   BranchOption,
   CohortDataset,
@@ -30,7 +30,9 @@ export interface GradeWiseDatabase {
   cohorts: CohortDataset[];
 }
 
-const DATA_DIR = path.resolve(process.cwd(), 'api', 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.join('/tmp', 'gradewise-data')
+  : path.resolve(process.cwd(), 'api', 'data');
 const DATA_FILE = path.join(DATA_DIR, 'gradewise.local.json');
 
 export function hashPassword(password: string): string {

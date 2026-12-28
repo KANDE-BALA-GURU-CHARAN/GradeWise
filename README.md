@@ -63,17 +63,20 @@
 ```text
 GradeWise/
 ├── web/                # React + TypeScript + Tailwind CSS + Recharts frontend
-├── api/                # Express + TypeScript REST API, grading engine & unit tests
-│   ├── src/
-│   │   ├── config/     # Branch list, Regular/Lab schemes, A+(10)..F(0) grading rules
-│   │   ├── store/      # Local JSON session/profile store (gitignored data file)
-│   │   ├── gradingEngine.ts
-│   │   ├── gradingEngine.test.ts
-│   │   └── router.ts
+├── api/
+│   ├── index.ts        # Single Vercel serverless Express entrypoint
 │   └── sql/schema.sql  # Optional future PostgreSQL schema
+├── backend/            # Express API router, grading engine & unit tests (outside /api scanner)
+│   ├── config/         # Branch list, Regular/Lab schemes, A+(10)..F(0) grading rules
+│   ├── store/          # Local JSON store (falls back to /tmp on Vercel)
+│   ├── gradingEngine.ts
+│   ├── gradingEngine.test.ts
+│   ├── index.ts        # Standalone local API entrypoint (npm run start:api)
+│   └── router.ts
 ├── predictor/          # Optional Python FastAPI provisional prediction service
 ├── public/             # Static assets
 ├── server.ts           # Full-stack entrypoint (Express API + Vite middleware on port 3000)
+├── vercel.json         # Forces root Vite build & routes /api/* to api/index.ts
 └── package.json
 ```
 
@@ -118,6 +121,24 @@ source .venv/bin/activate   # On Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
+
+---
+
+## Deploying to Vercel
+
+This repository includes `vercel.json` and `api/index.ts` so Vercel deploys the root Vite + Express app cleanly (ignoring the optional `predictor/` Python folder).
+
+1. Import the GitHub repository in Vercel.
+2. In **Configure Project**:
+   - **Root Directory:** `./` (leave at the repo root — do **not** select `predictor`)
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+3. *(Optional)* Add an Environment Variable:
+   - `SESSION_SECRET` — any random string of 16+ characters so signed sessions stay valid across serverless restarts.
+4. Click **Deploy**.
+
+> **Storage note on Vercel:** Serverless functions have a read-only filesystem, so GradeWise writes its JSON store to `/tmp/gradewise-data` when running on Vercel. `/tmp` data is **temporary** and resets on cold starts or separate instances. For permanent multi-device student accounts, connect a hosted database (for example PostgreSQL/Neon using `api/sql/schema.sql`).
 
 ---
 

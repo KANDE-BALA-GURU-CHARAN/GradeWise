@@ -7,8 +7,8 @@
     "dev": "tsx server.ts",
     "build": "vite build",
     "start": "tsx server.ts",
-    "start:api": "tsx api/src/index.ts",
-    "test": "tsx --test api/src/gradingEngine.test.ts",
+    "start:api": "tsx backend/index.ts",
+    "test": "tsx --test backend/gradingEngine.test.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

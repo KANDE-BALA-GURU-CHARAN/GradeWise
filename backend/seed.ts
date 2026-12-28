@@ -1,8 +1,8 @@
 import {
   DEFAULT_GRADING_RULE,
   getSubjectsForBranchSemester,
-} from './config/branches';
-import { calculateSemesterFromMarks, calculateSgpa } from './gradingEngine';
+} from './config/branches.js';
+import { calculateSemesterFromMarks, calculateSgpa } from './gradingEngine.js';
 import type {
   CohortDataset,
   OfficialResultRecord,

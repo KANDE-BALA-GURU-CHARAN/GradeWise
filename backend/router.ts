@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { getSchemeForCourseMode, getSubjectsForBranchSemester, SUBJECT_CATALOG } from './config/branches';
+import { getSchemeForCourseMode, getSubjectsForBranchSemester, SUBJECT_CATALOG } from './config/branches.js';
 import {
   calculateCgpa,
   calculateSemesterFromMarks,
@@ -9,7 +9,7 @@ import {
   compareEstimateVsActual,
   evaluateCohortStats,
   simulateTargetSgpa,
-} from './gradingEngine';
+} from './gradingEngine.js';
 import {
   getDb,
   hashPassword,
@@ -19,7 +19,7 @@ import {
   saveDatabase,
   verifyPassword,
   verifySessionToken,
-} from './store/localStore';
+} from './store/localStore.js';
 import type {
   AssessmentKey,
   CourseMode,

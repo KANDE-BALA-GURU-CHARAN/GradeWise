@@ -15,7 +15,7 @@ import type {
   TargetSemRequirement,
   TargetSgpaResult,
 } from './types';
-import { getSchemeForCourseMode } from './config/branches';
+import { getSchemeForCourseMode } from './config/branches.js';
 
 function roundTo(val: number, decimals: number): number {
   const factor = 10 ** Math.max(0, Math.min(4, decimals));

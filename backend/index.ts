@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import { createApiRouter } from './router';
+import { createApiRouter } from './router.js';
 
 const PORT = Number(process.env.API_PORT || 4000);
 const app = express();

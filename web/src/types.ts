@@ -16,7 +16,7 @@ import type {
   SubjectPrediction,
   TargetSgpaResult,
   WorkflowStage,
-} from '../../api/src/types';
+} from '../../backend/types';
 
 export type {
   AssessmentKey,
