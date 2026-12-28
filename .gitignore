@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+.env.local
+api/data/*.local.json
+predictor/.venv/
+predictor/__pycache__/
+.playwright-cli/
+*.log
