@@ -77,7 +77,7 @@ export default function App() {
     }
   }, [theme]);
 
-  const loadWorkspace = useCallback(async (preferredSemNumber?: number) => {
+  const loadWorkspace = useCallback(async (preferredSemNumber?: number): Promise<EnrichedSemester[]> => {
     const [semRes, ruleRes] = await Promise.all([api.semesters(), api.rules()]);
     setSemesters(semRes.semesters);
     setRules(ruleRes.rules);
@@ -91,6 +91,7 @@ export default function App() {
       }
       return semRes.semesters[semRes.semesters.length - 1]?.id ?? null;
     });
+    return semRes.semesters;
   }, []);
 
   // Initial load: fetch branches only (no demo auto-login!)
@@ -133,6 +134,7 @@ export default function App() {
       setFirebaseUid(nextFirebaseUid ?? null);
 
       let effectiveUser = loggedInUser;
+      let preloaded = false;
       if (nextFirebaseUid) {
         try {
           const [remoteProfile, remoteSemesters] = await Promise.all([
@@ -167,16 +169,37 @@ export default function App() {
               })),
             });
             effectiveUser = synced.user;
+            if (Array.isArray(synced.semesters) && Array.isArray(synced.rules)) {
+              setSemesters(synced.semesters);
+              setRules(synced.rules);
+              setActiveRuleId(synced.activeRuleId);
+              setSelectedSemesterId(
+                synced.semesters.find((s) => s.semesterNumber === effectiveUser.presentSemester)?.id ??
+                  synced.semesters[synced.semesters.length - 1]?.id ??
+                  null,
+              );
+              preloaded = true;
+
+              // Backfill any missing semester documents into Firestore in the background
+              if (remoteProfile?.onboardingComplete && synced.semesters.length > remoteSemesters.length) {
+                const remoteIds = new Set(remoteSemesters.map((rs) => rs.semesterId));
+                for (const s of synced.semesters) {
+                  if (!remoteIds.has(s.id)) {
+                    void saveFirestoreSemester(nextFirebaseUid, s).catch(() => {});
+                  }
+                }
+              }
+            }
           }
         } catch (err) {
           console.error('Could not restore Firestore workspace:', err);
         }
       }
 
-      setUser(effectiveUser);
-      if (effectiveUser.onboardingComplete) {
+      if (!preloaded && effectiveUser.onboardingComplete) {
         await loadWorkspace(effectiveUser.presentSemester);
       }
+      setUser(effectiveUser);
     },
     [loadWorkspace],
   );
@@ -220,20 +243,21 @@ export default function App() {
 
   const handleDetailsSaved = useCallback(
     async (updatedUser: StudentProfile) => {
-      setUser(updatedUser);
       setTargetPlan(null);
       setSelectedSemesterId(null);
-      await loadWorkspace(updatedUser.presentSemester);
-      if (firebaseUid && updatedUser.authProvider === 'google') {
-        try {
-          await saveFirestoreUserProfile(firebaseUid, updatedUser);
-          const semRes = await api.semesters();
-          await Promise.all(semRes.semesters.map((s) => saveFirestoreSemester(firebaseUid, s)));
-        } catch (err) {
-          console.error('Could not sync profile to Firestore:', err);
-        }
-      }
+      const loadedSemesters = await loadWorkspace(updatedUser.presentSemester);
+      setUser(updatedUser);
       setActiveScreen('overview');
+      if (firebaseUid && updatedUser.authProvider === 'google') {
+        void (async () => {
+          try {
+            await saveFirestoreUserProfile(firebaseUid, updatedUser);
+            await Promise.all(loadedSemesters.map((s) => saveFirestoreSemester(firebaseUid, s)));
+          } catch (err) {
+            console.error('Could not sync profile to Firestore:', err);
+          }
+        })();
+      }
     },
     [firebaseUid, loadWorkspace],
   );

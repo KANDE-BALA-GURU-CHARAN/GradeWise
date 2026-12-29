@@ -11,7 +11,7 @@ interface OnboardingViewProps {
   branches: BranchOption[];
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onAuthSuccess: (user: StudentProfile, firebaseUid?: string) => void;
+  onAuthSuccess: (user: StudentProfile, firebaseUid?: string) => Promise<void> | void;
   onDetailsSaved: (user: StudentProfile) => void;
 }
 
@@ -84,7 +84,7 @@ export function OnboardingView({
       try {
         const { idToken } = await signInWithGoogle();
         const { user: next, firebaseUid } = await api.firebaseGoogleLogin(idToken);
-        onAuthSuccess(next, firebaseUid);
+        await onAuthSuccess(next, firebaseUid);
       } catch (err) {
         setError(mapFirebaseAuthError(err));
       } finally {

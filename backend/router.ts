@@ -86,6 +86,66 @@ function getUserSemesters(userId: string): SemesterRecord[] {
   return db.semestersByUser[userId];
 }
 
+function ensureUserSemesters(user: {
+  id: string;
+  branchId: string;
+  presentSemester: number;
+  joinedYear: string;
+  batch: string;
+  regulation: string;
+  onboardingComplete: boolean;
+}): boolean {
+  if (!user.onboardingComplete || !user.branchId || user.presentSemester < 1) return false;
+  const db = getDb();
+  if (!db.branches.some((b) => b.id === user.branchId)) return false;
+  const list = getUserSemesters(user.id);
+  let createdAny = false;
+  const maxSem = Math.min(8, Math.max(1, Math.trunc(user.presentSemester)));
+  for (let semNum = 1; semNum <= maxSem; semNum++) {
+    const existing = list.find((s) => s.branchId === user.branchId && s.semesterNumber === semNum);
+    if (!existing) {
+      const semId = `sem-${crypto.randomUUID().slice(0, 8)}`;
+      const subjects = getSubjectsForBranchSemester(user.branchId, semNum, db.customSubjects, semId);
+      const draftEntries: SubjectMarkRecord[] = subjects.map((s) => ({
+        subjectId: s.id,
+        customCode: s.code,
+        customName: s.name,
+        customCredits: s.credits,
+        courseMode: s.category === 'Laboratory' ? 'lab' : 'regular',
+        status: s.isGraded ? 'graded' : 'non_graded',
+        attemptNumber: 1,
+        marks: {},
+      }));
+      const yearOffset = Math.floor((semNum - 1) / 2);
+      const baseYear = Number(user.joinedYear);
+      const academicYear =
+        Number.isFinite(baseYear) && baseYear >= 2000
+          ? `${baseYear + yearOffset}-${String(baseYear + yearOffset + 1).slice(-2)}`
+          : '';
+      list.push({
+        id: semId,
+        branchId: user.branchId,
+        semesterNumber: semNum,
+        academicYear,
+        batch: user.batch,
+        regulation: user.regulation,
+        currentStage: semNum < maxSem ? 5 : 1,
+        draftEntries,
+        snapshots: [],
+        officialResult: null,
+        isSynthetic: false,
+        updatedAt: new Date().toISOString(),
+      });
+      createdAny = true;
+    }
+  }
+  if (createdAny) {
+    list.sort((a, b) => a.semesterNumber - b.semesterNumber);
+    saveDatabase();
+  }
+  return createdAny;
+}
+
 function buildSubjectLookup(branchId?: string): Map<string, SubjectDefinition> {
   const db = getDb();
   const map = new Map<string, SubjectDefinition>();
@@ -394,8 +454,20 @@ export function createApiRouter(): express.Router {
       }
     }
 
+    ensureUserSemesters(user);
     saveDatabase();
-    res.json({ user: sanitizeUser(user) });
+    const rule = getActiveRule(user.id);
+    const maxSem = user.presentSemester || 4;
+    const activeSemesters = getUserSemesters(user.id)
+      .filter((s) => s.semesterNumber >= 1 && s.semesterNumber <= maxSem && (!user.onboardingComplete || s.branchId === user.branchId || user.isDemo))
+      .sort((a, b) => a.semesterNumber - b.semesterNumber)
+      .map((sem) => enrichSemester(sem, rule));
+    res.json({
+      user: sanitizeUser(user),
+      semesters: activeSemesters,
+      rules: db.gradingRules,
+      activeRuleId: rule.id,
+    });
   });
 
   router.post('/auth/register', (req, res) => {
@@ -523,42 +595,7 @@ export function createApiRouter(): express.Router {
     user.batch = joinedYear && expectedGradYear ? `${joinedYear}-${expectedGradYear.slice(-2)}` : '';
     user.onboardingComplete = true;
 
-    // Ensure semesters 1..presentSemester exist for this student's branch
-    const list = getUserSemesters(user.id);
-    for (let semNum = 1; semNum <= presentSemester; semNum++) {
-      const existing = list.find((s) => s.branchId === branch.id && s.semesterNumber === semNum);
-      if (!existing) {
-        const semId = `sem-${crypto.randomUUID().slice(0, 8)}`;
-        const subjects = getSubjectsForBranchSemester(branch.id, semNum, db.customSubjects, semId);
-        const draftEntries: SubjectMarkRecord[] = subjects.map((s) => ({
-          subjectId: s.id,
-          customCode: s.code,
-          customName: s.name,
-          customCredits: s.credits,
-          courseMode: s.category === 'Laboratory' ? 'lab' : 'regular',
-          status: s.isGraded ? 'graded' : 'non_graded',
-          attemptNumber: 1,
-          marks: {},
-        }));
-        const yearOffset = Math.floor((semNum - 1) / 2);
-        const startYr = Number(joinedYear) + yearOffset;
-        list.push({
-          id: semId,
-          branchId: branch.id,
-          semesterNumber: semNum,
-          academicYear: `${startYr}-${String(startYr + 1).slice(-2)}`,
-          batch: user.batch,
-          regulation: user.regulation,
-          currentStage: semNum < presentSemester ? 5 : 1,
-          draftEntries,
-          snapshots: [],
-          officialResult: null,
-          isSynthetic: false,
-          updatedAt: new Date().toISOString(),
-        });
-      }
-    }
-
+    ensureUserSemesters(user);
     saveDatabase();
     res.json({ user: sanitizeUser(user) });
   });
@@ -687,6 +724,7 @@ export function createApiRouter(): express.Router {
   router.get('/semesters', requireAuth, (req: AuthedRequest, res) => {
     const db = getDb();
     const user = db.users.find((u) => u.id === req.userId!)!;
+    ensureUserSemesters(user);
     const rule = getActiveRule(req.userId!, typeof req.query.ruleId === 'string' ? req.query.ruleId : undefined);
     const maxSem = user.presentSemester || 4;
     const semesters = getUserSemesters(req.userId!)

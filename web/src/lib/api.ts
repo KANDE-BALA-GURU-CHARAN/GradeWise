@@ -101,7 +101,12 @@ export const api = {
       officialResult: unknown;
     }>;
   }) =>
-    request<{ user: StudentProfile }>('/auth/firebase-sync', {
+    request<{
+      user: StudentProfile;
+      semesters: EnrichedSemester[];
+      rules: GradingRuleConfig[];
+      activeRuleId: string;
+    }>('/auth/firebase-sync', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

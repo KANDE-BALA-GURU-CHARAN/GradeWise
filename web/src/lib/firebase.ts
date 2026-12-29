@@ -121,7 +121,7 @@ export function mapFirebaseAuthError(error: unknown): string {
 
 export async function signInWithGoogle(): Promise<{ user: FirebaseUser; idToken: string }> {
   const cred = await signInWithPopup(auth, googleProvider);
-  const idToken = await cred.user.getIdToken(true);
+  const idToken = await cred.user.getIdToken();
   return { user: cred.user, idToken };
 }
 
