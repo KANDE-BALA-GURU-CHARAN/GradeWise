@@ -16,7 +16,7 @@
   - Opening an empty semester in **Overview** automatically opens the **Add subject** form so students enter their own **Course Code**, **Subject Name**, **Credits**, and exam type.
   - Every subject card can be edited or deleted at any time, with strict **numeric-only sanitization** and **automatic clamping** to each component's maximum mark (and `10` max credits).
   - Mutually exclusive **Regular** vs **Lab** modes:
-    - **Regular:** `CAT 1` (max **45 → 15 wt**), `CAT 2` (max **45 → 15 wt**), `ABL` (max **30 → 30 raw marks, no reduction**), `SEM` (max **100 → 60 wt**) — earned total out of **120** scaled proportionally to **100%** for grading.
+    - **Regular:** `CAT 1` (max **45 → 15 wt**), `CAT 2` (max **45 → 15 wt**), `ABL` (max **30 → 30 raw marks, no reduction**), `SEM` (max **100 → 40 wt**) — total **100**.
     - **Lab:** `Lab Internals` (max **40 → 40 wt**), `SEM` (max **100 → 60 wt**) — total **100**.
   - Each assessment score can be toggled independently between **Actual** and **Expected**, with **All Actual / All Expected** quick toggles per subject.
   - Debounced autosave and instant flush when switching screens keep **Grade Predictor** always in sync.

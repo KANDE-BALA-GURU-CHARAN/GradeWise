@@ -147,7 +147,7 @@ export function GradingRulesView({ rules, activeRuleId, onRuleChanged }: Grading
           <div className="rounded-lg border border-gw-border bg-gw-surface-2 p-3">
             <p className="font-semibold text-gw-text">1. Weighted Score (100 Total)</p>
             <p className="mt-1 text-gw-muted leading-relaxed">
-              Regular: CAT-1 (45→15), CAT-2 (45→15), ABL (30/30 raw marks, no reduction), SEM (100→60) — scaled from 120 to 100%. Lab: Lab Internals (40/40) + SEM (100→60).
+              Regular: CAT-1 (45→15), CAT-2 (45→15), ABL (30/30 raw marks, no reduction), SEM (100→40) — total 100. Lab: Lab Internals (40/40) + SEM (100→60).
             </p>
           </div>
           <div className="rounded-lg border border-gw-border bg-gw-surface-2 p-3">

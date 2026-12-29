@@ -170,7 +170,7 @@ export function GradePredictorView({
               <strong className="text-gw-text">{activeSemester.activeCalculation.ruleName}</strong>.
             </p>
             <p>
-              Marks & Weights: Regular (CAT-1: 45→15, CAT-2: 45→15, ABL: 30/30 raw, SEM: 100→60 — total 120 scaled to 100%) · Lab (Lab Internals: 40/40, SEM: 100→60 — total 100).
+              Marks & Weights: Regular (CAT-1: 45→15, CAT-2: 45→15, ABL: 30/30 raw, SEM: 100→40 — total 100) · Lab (Lab Internals: 40/40, SEM: 100→60 — total 100).
             </p>
             <p>
               Visit{' '}

@@ -42,7 +42,7 @@ function getComponentsForMode(mode: CourseMode): ComponentSpec[] {
     { key: 'cat1', label: 'CAT 1', maxMarks: 45, weightPercent: 15 },
     { key: 'cat2', label: 'CAT 2', maxMarks: 45, weightPercent: 15 },
     { key: 'abl', label: 'ABL', maxMarks: 30, weightPercent: 30, hint: 'raw marks (no weight reduction)' },
-    { key: 'sem', label: 'SEM', maxMarks: 100, weightPercent: 60 },
+    { key: 'sem', label: 'SEM', maxMarks: 100, weightPercent: 40 },
   ];
 }
 
@@ -533,7 +533,7 @@ export function OverviewView({
           }`}
         >
           <span>
-            <strong className="font-semibold text-gw-text">Marks & Weights:</strong> Regular — CAT-1 (45→15), CAT-2 (45→15), ABL (30/30, raw), SEM (100→60) · scaled out of 120 to 100%. Lab — Lab Internals (40/40), SEM (100→60).
+            <strong className="font-semibold text-gw-text">Marks & Weights:</strong> Regular — CAT-1 (45→15), CAT-2 (45→15), ABL (30/30, raw), SEM (100→40) · total 100. Lab — Lab Internals (40/40), SEM (100→60).
           </span>
           <button
             type="button"

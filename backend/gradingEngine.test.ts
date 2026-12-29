@@ -72,8 +72,8 @@ test('clampMark caps out-of-range marks to maxMarks and rejects negatives', () =
   assert.equal(clampMark(Number.NaN, 45), 0);
 });
 
-test('calculateSubject uses exact Regular weights (CAT1/2: 45->15, ABL: 30/30 raw, SEM: 100->60, scaled to 100%) and A+(10)..F(0) scale with no O', () => {
-  // CAT1: 45/45 (15), CAT2: 45/45 (15), ABL: 30/30 (30), SEM: 90/100 (54) => 114/120 = 95% -> A+ (10)
+test('calculateSubject uses exact Regular weights (CAT1/2: 45->15, ABL: 30/30 raw, SEM: 100->40, total 100) and A+(10)..F(0) scale with no O', () => {
+  // CAT1: 45/45 (15), CAT2: 45/45 (15), ABL: 30/30 (30), SEM: 90/100 (36) => 96/100 = 96% -> A+ (10)
   const top = calculateSubject(
     theorySubj,
     {
@@ -92,11 +92,11 @@ test('calculateSubject uses exact Regular weights (CAT1/2: 45->15, ABL: 30/30 ra
     null,
     ctx,
   );
-  assert.equal(top.totalPercent, 95);
+  assert.equal(top.totalPercent, 96);
   assert.equal(top.estimatedGrade, 'A+');
   assert.equal(top.estimatedGradePoint, 10);
 
-  // CAT1: 36/45 (12), CAT2: 36/45 (12), ABL: 24/30 (24), SEM: 80/100 (48) => 96/120 = 80% -> A (9)
+  // CAT1: 36/45 (12), CAT2: 36/45 (12), ABL: 24/30 (24), SEM: 80/100 (32) => 80/100 = 80% -> A (9)
   const aGrade = calculateSubject(
     theorySubj,
     {
@@ -120,7 +120,7 @@ test('calculateSubject uses exact Regular weights (CAT1/2: 45->15, ABL: 30/30 ra
   assert.equal(aGrade.estimatedGradePoint, 9);
 });
 
-test('calculateSubject supports strictly regular (15+15+30+60=120 scaled to 100%) and lab (40+60=100) with no extra lab box', () => {
+test('calculateSubject supports strictly regular (15+15+30+40=100) and lab (40+60=100) with no extra lab box', () => {
   const regRes = calculateSubject(
     theorySubj,
     {
@@ -133,7 +133,7 @@ test('calculateSubject supports strictly regular (15+15+30+60=120 scaled to 100%
         cat2: { value: 45, kind: 'actual' }, // 15
         abl: { value: 30, kind: 'actual' },  // 30 (raw, no reduction)
         lab: { value: 30, kind: 'actual' },  // ignored on regular
-        sem: { value: 100, kind: 'estimate' }, // 60
+        sem: { value: 100, kind: 'estimate' }, // 40
       },
     },
     DEFAULT_GRADING_RULE,
@@ -345,7 +345,7 @@ test('compareEstimateVsActual classifies higher, lower, and accurate estimates',
         courseMode: 'regular',
         status: 'graded',
         attemptNumber: 1,
-        marks: { cat1: { value: 36, kind: 'actual' }, cat2: { value: 36, kind: 'actual' }, abl: { value: 24, kind: 'actual' }, sem: { value: 82, kind: 'estimate' } }, // 81.2 -> A (9)
+        marks: { cat1: { value: 36, kind: 'actual' }, cat2: { value: 36, kind: 'actual' }, abl: { value: 24, kind: 'actual' }, sem: { value: 82, kind: 'estimate' } }, // 80.8 -> A (9)
       },
       {
         subjectId: labSubj.id,
