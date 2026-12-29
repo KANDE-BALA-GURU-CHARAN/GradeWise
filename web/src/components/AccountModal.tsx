@@ -31,7 +31,7 @@ export function AccountModal({
 
   const providerLabel =
     user.authProvider === 'google'
-      ? 'Google (local profile)'
+      ? 'Google (Firebase)'
       : user.authProvider === 'guest'
         ? 'Guest session'
         : user.authProvider === 'demo'

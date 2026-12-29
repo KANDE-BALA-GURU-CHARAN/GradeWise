@@ -1,0 +1,232 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable hardened helpers ---
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'name',
+          'hallTicketNo',
+          'program',
+          'branchId',
+          'section',
+          'presentSemester',
+          'joinedYear',
+          'expectedGradYear',
+          'onboardingComplete',
+          'authProvider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'name',
+          'hallTicketNo',
+          'program',
+          'branchId',
+          'section',
+          'presentSemester',
+          'joinedYear',
+          'expectedGradYear',
+          'onboardingComplete',
+          'authProvider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() > 0
+        && data.email.size() <= 200
+        && data.email == request.auth.token.email
+        && data.name is string
+        && data.name.size() <= 80
+        && data.hallTicketNo is string
+        && data.hallTicketNo.size() <= 40
+        && data.program is string
+        && data.program.size() <= 60
+        && data.branchId is string
+        && data.branchId.size() <= 40
+        && data.section is string
+        && data.section.size() <= 10
+        && data.section.matches('^[0-9]*$')
+        && data.presentSemester is int
+        && data.presentSemester >= 0
+        && data.presentSemester <= 8
+        && data.joinedYear is string
+        && data.joinedYear.size() <= 4
+        && data.joinedYear.matches('^[0-9]{0,4}$')
+        && data.expectedGradYear is string
+        && data.expectedGradYear.size() <= 4
+        && data.expectedGradYear.matches('^[0-9]{0,4}$')
+        && data.onboardingComplete is bool
+        && data.authProvider is string
+        && data.authProvider == 'google'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSemester(data, userId, semesterId) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'semesterId',
+          'semesterNumber',
+          'branchId',
+          'academicYear',
+          'batch',
+          'stage',
+          'subjects',
+          'draftEntries',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid',
+          'semesterId',
+          'semesterNumber',
+          'branchId',
+          'academicYear',
+          'batch',
+          'stage',
+          'subjects',
+          'draftEntries',
+          'officialResult',
+          'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && data.ownerUid == userId
+        && isValidId(data.ownerUid)
+        && data.semesterId is string
+        && data.semesterId == semesterId
+        && isValidId(data.semesterId)
+        && data.semesterNumber is int
+        && data.semesterNumber >= 1
+        && data.semesterNumber <= 8
+        && data.branchId is string
+        && data.branchId.size() <= 40
+        && data.academicYear is string
+        && data.academicYear.size() <= 20
+        && data.batch is string
+        && data.batch.size() <= 20
+        && data.stage is int
+        && data.stage >= 1
+        && data.stage <= 5
+        && data.subjects is list
+        && data.subjects.size() <= 20
+        && (data.subjects.size() == 0 || data.subjects[0] is map)
+        && data.draftEntries is list
+        && data.draftEntries.size() <= 20
+        && (data.draftEntries.size() == 0 || data.draftEntries[0] is map)
+        && (
+          !('officialResult' in data)
+          || data.officialResult == null
+          || data.officialResult is map
+        )
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Private user profile (PII isolated to owner only; no listing) ---
+    match /users/{userId} {
+      allow list: if false;
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().authProvider == existing().authProvider
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'email',
+          'name',
+          'hallTicketNo',
+          'program',
+          'branchId',
+          'section',
+          'presentSemester',
+          'joinedYear',
+          'expectedGradYear',
+          'onboardingComplete',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- Private semesters subcollection (Master Gate checks parent profile) ---
+      match /semesters/{semesterId} {
+        allow list: if isOwner(userId)
+          && resource.data.ownerUid == request.auth.uid;
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(semesterId)
+          && resource.data.ownerUid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(semesterId)
+          && isValidUserSemester(incoming(), userId, semesterId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(semesterId)
+          && isValidUserSemester(incoming(), userId, semesterId)
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().semesterId == existing().semesterId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'semesterNumber',
+            'branchId',
+            'academicYear',
+            'batch',
+            'stage',
+            'subjects',
+            'draftEntries',
+            'officialResult',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(semesterId)
+          && existing().ownerUid == request.auth.uid;
+      }
+    }
+  }
+}

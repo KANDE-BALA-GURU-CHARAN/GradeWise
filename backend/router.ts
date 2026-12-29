@@ -20,6 +20,7 @@ import {
   verifyPassword,
   verifySessionToken,
 } from './store/localStore.js';
+import { verifyFirebaseIdToken } from './firebaseAuth.js';
 import type {
   AssessmentKey,
   CourseMode,
@@ -225,6 +226,176 @@ export function createApiRouter(): express.Router {
     }
     const token = issueSessionToken(user.id);
     res.json({ token, user: sanitizeUser(user) });
+  });
+
+  // Real Firebase Google Sign-In (cryptographically verifies RS256 Firebase ID token)
+  router.post('/auth/firebase-google', async (req, res) => {
+    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+    let verified;
+    try {
+      verified = await verifyFirebaseIdToken(idToken);
+    } catch (err) {
+      res.status(401).json({
+        error: err instanceof Error ? err.message : 'Invalid Google authentication token.',
+      });
+      return;
+    }
+
+    const db = getDb();
+    const expectedId = `fb-${verified.uid}`;
+    let user =
+      db.users.find((u) => u.id === expectedId) ??
+      db.users.find((u) => u.email.toLowerCase() === verified.email);
+
+    if (!user) {
+      user = {
+        id: expectedId,
+        name: verified.name ? verified.name.toUpperCase().slice(0, 80) : '',
+        email: verified.email,
+        authProvider: 'google',
+        hallTicketNo: '',
+        program: '',
+        branchId: '',
+        section: '',
+        presentSemester: 0,
+        joinedYear: '',
+        expectedGradYear: '',
+        batch: '',
+        regulation: 'DEMO-REG (Unconfirmed)',
+        onboardingComplete: false,
+        isDemo: false,
+        createdAt: new Date().toISOString(),
+        passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')),
+      };
+      db.users.push(user);
+      db.activeRuleIdByUser[user.id] = db.gradingRules[0].id;
+      db.semestersByUser[user.id] = [];
+      saveDatabase();
+    } else if (user.authProvider !== 'google') {
+      user.authProvider = 'google';
+      saveDatabase();
+    }
+
+    const token = issueSessionToken(user.id);
+    res.json({ token, user: sanitizeUser(user), firebaseUid: verified.uid });
+  });
+
+  // Hydrate server session from Firestore for returning Firebase Google users (e.g. after Vercel cold start)
+  router.post('/auth/firebase-sync', requireAuth, (req: AuthedRequest, res) => {
+    const db = getDb();
+    const user = db.users.find((u) => u.id === req.userId)!;
+    if (user.authProvider !== 'google') {
+      res.status(403).json({ error: 'Firestore sync is only available for Google accounts.' });
+      return;
+    }
+
+    const rawProfile = req.body?.profile;
+    if (rawProfile && typeof rawProfile === 'object') {
+      const p = rawProfile as Record<string, unknown>;
+      const branchOk =
+        typeof p.branchId === 'string' && db.branches.some((b) => b.id === p.branchId);
+      const semNum = Number(p.presentSemester);
+      if (p.onboardingComplete === true && branchOk && Number.isInteger(semNum) && semNum >= 1 && semNum <= 8) {
+        user.name = typeof p.name === 'string' ? p.name.trim().toUpperCase().slice(0, 80) : user.name;
+        user.hallTicketNo =
+          typeof p.hallTicketNo === 'string'
+            ? p.hallTicketNo.trim().toUpperCase().slice(0, 24)
+            : user.hallTicketNo;
+        user.program = typeof p.program === 'string' ? p.program.trim().slice(0, 24) : user.program;
+        user.branchId = p.branchId as string;
+        user.section =
+          typeof p.section === 'string' ? p.section.replace(/[^0-9]/g, '').slice(0, 12) : '';
+        user.presentSemester = semNum;
+        user.joinedYear =
+          typeof p.joinedYear === 'string' && /^\d{4}$/.test(p.joinedYear.trim())
+            ? p.joinedYear.trim()
+            : '';
+        user.expectedGradYear =
+          typeof p.expectedGradYear === 'string' && /^\d{4}$/.test(p.expectedGradYear.trim())
+            ? p.expectedGradYear.trim()
+            : '';
+        user.batch =
+          user.joinedYear && user.expectedGradYear
+            ? `${user.joinedYear}-${user.expectedGradYear.slice(-2)}`
+            : '';
+        user.onboardingComplete = true;
+      }
+    }
+
+    const rawSemesters = Array.isArray(req.body?.semesters) ? req.body.semesters.slice(0, 20) : [];
+    if (rawSemesters.length > 0) {
+      const restored: SemesterRecord[] = [];
+      for (const item of rawSemesters) {
+        if (!item || typeof item !== 'object') continue;
+        const s = item as Record<string, unknown>;
+        const semId =
+          typeof s.semesterId === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(s.semesterId)
+            ? s.semesterId
+            : '';
+        const semNum = Number(s.semesterNumber);
+        if (!semId || !Number.isInteger(semNum) || semNum < 1 || semNum > 8) continue;
+
+        const branchId =
+          typeof s.branchId === 'string' && db.branches.some((b) => b.id === s.branchId)
+            ? s.branchId
+            : user.branchId || db.branches[0].id;
+
+        const subjectsRaw = Array.isArray(s.subjects) ? s.subjects.slice(0, 20) : [];
+        for (const subj of subjectsRaw) {
+          if (!subj || typeof subj !== 'object') continue;
+          const sd = subj as SubjectDefinition;
+          if (!sd.id || typeof sd.id !== 'string' || !sd.code || !sd.name) continue;
+          const ownedCopy: SubjectDefinition = {
+            ...sd,
+            branchId,
+            semesterNumber: semNum,
+            ownerUserId: user.id,
+            semesterId: semId,
+            scheme: getSchemeForCourseMode(sd.category === 'Laboratory' ? 'lab' : 'regular'),
+          };
+          const existingIdx = db.customSubjects.findIndex(
+            (cs) => cs.id === ownedCopy.id && cs.ownerUserId === user.id,
+          );
+          if (existingIdx >= 0) {
+            db.customSubjects[existingIdx] = ownedCopy;
+          } else {
+            db.customSubjects.push(ownedCopy);
+          }
+        }
+
+        const draftEntries = Array.isArray(s.draftEntries)
+          ? (s.draftEntries.slice(0, 20) as SubjectMarkRecord[])
+          : [];
+        const stageNum = Math.max(1, Math.min(5, Number(s.stage) || 1)) as WorkflowStage;
+
+        restored.push({
+          id: semId,
+          branchId,
+          semesterNumber: semNum,
+          academicYear:
+            typeof s.academicYear === 'string' ? s.academicYear.slice(0, 20) : '',
+          batch: typeof s.batch === 'string' ? s.batch.slice(0, 20) : user.batch,
+          regulation: user.regulation,
+          currentStage: stageNum,
+          draftEntries,
+          snapshots: [],
+          officialResult:
+            s.officialResult && typeof s.officialResult === 'object'
+              ? (s.officialResult as SemesterRecord['officialResult'])
+              : null,
+          isSynthetic: false,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+
+      if (restored.length > 0) {
+        restored.sort((a, b) => a.semesterNumber - b.semesterNumber);
+        db.semestersByUser[user.id] = restored;
+      }
+    }
+
+    saveDatabase();
+    res.json({ user: sanitizeUser(user) });
   });
 
   router.post('/auth/register', (req, res) => {

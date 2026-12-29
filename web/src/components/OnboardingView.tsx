@@ -3,6 +3,7 @@ import { ArrowRight, Mail, Moon, Sun, UserCheck } from 'lucide-react';
 import type { BranchOption, StudentProfile } from '../types';
 import { BrandMark } from './ui';
 import { api } from '../lib/api';
+import { mapFirebaseAuthError, signInWithGoogle } from '../lib/firebase';
 
 interface OnboardingViewProps {
   step: 'auth' | 'details';
@@ -10,7 +11,7 @@ interface OnboardingViewProps {
   branches: BranchOption[];
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
-  onAuthSuccess: (user: StudentProfile) => void;
+  onAuthSuccess: (user: StudentProfile, firebaseUid?: string) => void;
   onDetailsSaved: (user: StudentProfile) => void;
 }
 
@@ -23,7 +24,7 @@ export function OnboardingView({
   onAuthSuccess,
   onDetailsSaved,
 }: OnboardingViewProps) {
-  const [authPanel, setAuthPanel] = useState<'choices' | 'google' | 'email'>('choices');
+  const [authPanel, setAuthPanel] = useState<'choices' | 'email'>('choices');
   const [emailMode, setEmailMode] = useState<'login' | 'register'>('register');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,8 +32,6 @@ export function OnboardingView({
   // Auth inputs
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [googleEmail, setGoogleEmail] = useState('');
-  const [googleName, setGoogleName] = useState('');
   const [regName, setRegName] = useState('');
 
   // College details inputs (blank by default — no pre-filled examples)
@@ -78,12 +77,20 @@ export function OnboardingView({
     }
   }
 
-  const handleGoogleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    runAction(async () => {
-      const next = await api.googleLocalLogin(googleEmail.trim(), googleName.trim() || undefined);
-      onAuthSuccess(next);
-    });
+  const handleGoogleSignIn = () => {
+    setError(null);
+    setBusy(true);
+    void (async () => {
+      try {
+        const { idToken } = await signInWithGoogle();
+        const { user: next, firebaseUid } = await api.firebaseGoogleLogin(idToken);
+        onAuthSuccess(next, firebaseUid);
+      } catch (err) {
+        setError(mapFirebaseAuthError(err));
+      } finally {
+        setBusy(false);
+      }
+    })();
   };
 
   const handleEmailSubmit = (e: React.FormEvent) => {
@@ -244,10 +251,7 @@ export function OnboardingView({
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => {
-                      setError(null);
-                      setAuthPanel('google');
-                    }}
+                    onClick={handleGoogleSignIn}
                     className="w-full flex items-center justify-center gap-2.5 rounded-lg border border-gw-border-strong bg-gw-surface-2 px-4 py-2.5 text-sm font-medium text-gw-text hover:bg-gw-surface-3 transition-colors disabled:opacity-50 cursor-pointer"
                   >
                     <svg className="h-4 w-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -294,58 +298,6 @@ export function OnboardingView({
                     Continue as Guest
                   </button>
                 </div>
-              )}
-
-              {authPanel === 'google' && (
-                <form onSubmit={handleGoogleSubmit} className="space-y-4">
-                  <div className="rounded-lg bg-gw-surface-2 border border-gw-border px-3.5 py-2.5 text-xs text-gw-muted">
-                    Local profile mode: enter your Google email to store your semester records privately on this computer. Live Google OAuth can be connected later with a client ID.
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gw-muted mb-1" htmlFor="google-email">
-                      Google email
-                    </label>
-                    <input
-                      id="google-email"
-                      type="email"
-                      required
-                      value={googleEmail}
-                      onChange={(e) => setGoogleEmail(e.target.value)}
-                      placeholder="Enter your Google email"
-                      className="w-full rounded-lg border border-gw-border-strong bg-gw-canvas px-3 py-2 text-sm text-gw-text focus:outline-none focus:border-gw-accent"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gw-muted mb-1" htmlFor="google-name">
-                      Full name (optional)
-                    </label>
-                    <input
-                      id="google-name"
-                      type="text"
-                      value={googleName}
-                      onChange={(e) => setGoogleName(e.target.value.toUpperCase())}
-                      placeholder="Enter your full name"
-                      className="w-full rounded-lg border border-gw-border-strong bg-gw-canvas px-3 py-2 text-sm text-gw-text uppercase focus:outline-none focus:border-gw-accent"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setAuthPanel('choices')}
-                      className="rounded-lg border border-gw-border px-4 py-2 text-sm font-medium text-gw-muted hover:text-gw-text hover:bg-gw-surface-2 cursor-pointer"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={busy}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-gw-accent px-4 py-2 text-sm font-medium text-white hover:bg-gw-accent-hover disabled:opacity-50 cursor-pointer"
-                    >
-                      Continue
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </form>
               )}
 
               {authPanel === 'email' && (

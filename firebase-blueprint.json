@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private student profile for a Firebase-authenticated Google user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google account email address.",
+          "maxLength": 200
+        },
+        "name": {
+          "type": "string",
+          "description": "Student full name stored in uppercase.",
+          "maxLength": 80
+        },
+        "hallTicketNo": {
+          "type": "string",
+          "description": "Student roll number or hall ticket number in uppercase.",
+          "maxLength": 40
+        },
+        "program": {
+          "type": "string",
+          "description": "Degree program name.",
+          "maxLength": 60
+        },
+        "branchId": {
+          "type": "string",
+          "description": "Selected branch identifier.",
+          "maxLength": 40
+        },
+        "section": {
+          "type": "string",
+          "description": "Numeric class or section identifier.",
+          "maxLength": 10,
+          "pattern": "^[0-9]*$"
+        },
+        "presentSemester": {
+          "type": "integer",
+          "description": "Current semester number (0 before onboarding, 1-8 after)."
+        },
+        "joinedYear": {
+          "type": "string",
+          "description": "4-digit joining year.",
+          "maxLength": 4,
+          "pattern": "^[0-9]{0,4}$"
+        },
+        "expectedGradYear": {
+          "type": "string",
+          "description": "4-digit expected graduation year.",
+          "maxLength": 4,
+          "pattern": "^[0-9]{0,4}$"
+        },
+        "onboardingComplete": {
+          "type": "boolean",
+          "description": "Whether student completed college details onboarding."
+        },
+        "authProvider": {
+          "type": "string",
+          "description": "Authentication provider identifier.",
+          "enum": ["google"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "name",
+        "hallTicketNo",
+        "program",
+        "branchId",
+        "section",
+        "presentSemester",
+        "joinedYear",
+        "expectedGradYear",
+        "onboardingComplete",
+        "authProvider",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserSemester": {
+      "title": "UserSemester",
+      "description": "Private semester subjects, draft marks, and official result record owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching parent users/{userId}.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "semesterId": {
+          "type": "string",
+          "description": "Unique semester document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "semesterNumber": {
+          "type": "integer",
+          "description": "Semester number between 1 and 8."
+        },
+        "branchId": {
+          "type": "string",
+          "description": "Branch identifier for this semester.",
+          "maxLength": 40
+        },
+        "academicYear": {
+          "type": "string",
+          "description": "Academic year label.",
+          "maxLength": 20
+        },
+        "batch": {
+          "type": "string",
+          "description": "Student cohort batch label.",
+          "maxLength": 20
+        },
+        "stage": {
+          "type": "integer",
+          "description": "Current workflow stage (1-5)."
+        },
+        "subjects": {
+          "type": "array",
+          "description": "Manually added subjects for this semester (max 20)."
+        },
+        "draftEntries": {
+          "type": "array",
+          "description": "Assessment marks entries for subjects in this semester (max 20)."
+        },
+        "officialResult": {
+          "type": "object",
+          "description": "Optional official released result record for this semester."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when semester was last synced."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "semesterId",
+        "semesterNumber",
+        "branchId",
+        "academicYear",
+        "batch",
+        "stage",
+        "subjects",
+        "draftEntries",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile containing PII (email, name, hallTicketNo). Strictly owner-only."
+    },
+    "/users/{userId}/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/UserSemester" },
+      "description": "Private semester records scoped under the owner's user document."
+    }
+  }
+}

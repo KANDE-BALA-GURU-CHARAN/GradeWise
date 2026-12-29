@@ -8,6 +8,14 @@ import type {
   TargetPlanState,
 } from './types';
 import { api, setAuthToken } from './lib/api';
+import {
+  loadFirestoreSemesters,
+  loadFirestoreUserProfile,
+  saveFirestoreSemester,
+  saveFirestoreUserProfile,
+  signOutFirebase,
+  subscribeFirebaseAuth,
+} from './lib/firebase';
 import { AppShell } from './components/AppShell';
 import { OnboardingView } from './components/OnboardingView';
 import { OverviewView } from './components/OverviewView';
@@ -34,6 +42,8 @@ export default function App() {
   const [activeRuleId, setActiveRuleId] = useState<string>('vvitu-aplus-scale');
 
   const [user, setUser] = useState<StudentProfile | null>(null);
+  const [firebaseUid, setFirebaseUid] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [semesters, setSemesters] = useState<EnrichedSemester[]>([]);
   const [selectedSemesterId, setSelectedSemesterId] = useState<string | null>(null);
   const [activeScreen, setActiveScreen] = useState<ScreenId>('overview');
@@ -43,6 +53,14 @@ export default function App() {
 
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
+  const semesterSyncTimers = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    const unsubscribe = subscribeFirebaseAuth(() => {
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
 
   // Flush pending Overview draft marks before navigating to any other screen (fixes Grade Predictor stale empty state!)
   const overviewFlushRef = useRef<(() => Promise<void>) | null>(null);
@@ -110,12 +128,55 @@ export default function App() {
   );
 
   const handleAuthSuccess = useCallback(
-    async (loggedInUser: StudentProfile) => {
-      setUser(loggedInUser);
+    async (loggedInUser: StudentProfile, nextFirebaseUid?: string) => {
       setTargetPlan(null);
       setActiveScreen('overview');
-      if (loggedInUser.onboardingComplete) {
-        await loadWorkspace(loggedInUser.presentSemester);
+      setFirebaseUid(nextFirebaseUid ?? null);
+
+      let effectiveUser = loggedInUser;
+      if (nextFirebaseUid) {
+        try {
+          const [remoteProfile, remoteSemesters] = await Promise.all([
+            loadFirestoreUserProfile(nextFirebaseUid),
+            loadFirestoreSemesters(nextFirebaseUid),
+          ]);
+          if (remoteProfile?.onboardingComplete || remoteSemesters.length > 0) {
+            const synced = await api.firebaseSyncWorkspace({
+              profile: remoteProfile
+                ? {
+                    name: remoteProfile.name,
+                    hallTicketNo: remoteProfile.hallTicketNo,
+                    program: remoteProfile.program,
+                    branchId: remoteProfile.branchId,
+                    section: remoteProfile.section,
+                    presentSemester: remoteProfile.presentSemester,
+                    joinedYear: remoteProfile.joinedYear,
+                    expectedGradYear: remoteProfile.expectedGradYear,
+                    onboardingComplete: remoteProfile.onboardingComplete,
+                  }
+                : undefined,
+              semesters: remoteSemesters.map((s) => ({
+                semesterId: s.semesterId,
+                semesterNumber: s.semesterNumber,
+                branchId: s.branchId,
+                academicYear: s.academicYear,
+                batch: s.batch,
+                stage: s.stage,
+                subjects: s.subjects,
+                draftEntries: s.draftEntries,
+                officialResult: s.officialResult,
+              })),
+            });
+            effectiveUser = synced.user;
+          }
+        } catch (err) {
+          console.error('Could not restore Firestore workspace:', err);
+        }
+      }
+
+      setUser(effectiveUser);
+      if (effectiveUser.onboardingComplete) {
+        await loadWorkspace(effectiveUser.presentSemester);
       }
     },
     [loadWorkspace],
@@ -127,14 +188,36 @@ export default function App() {
       setTargetPlan(null);
       setSelectedSemesterId(null);
       await loadWorkspace(updatedUser.presentSemester);
+      if (firebaseUid && updatedUser.authProvider === 'google') {
+        try {
+          await saveFirestoreUserProfile(firebaseUid, updatedUser);
+          const semRes = await api.semesters();
+          await Promise.all(semRes.semesters.map((s) => saveFirestoreSemester(firebaseUid, s)));
+        } catch (err) {
+          console.error('Could not sync profile to Firestore:', err);
+        }
+      }
       setActiveScreen('overview');
     },
-    [loadWorkspace],
+    [firebaseUid, loadWorkspace],
   );
 
-  const handleSemesterUpdated = useCallback((updated: EnrichedSemester) => {
-    setSemesters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
-  }, []);
+  const handleSemesterUpdated = useCallback(
+    (updated: EnrichedSemester) => {
+      setSemesters((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      if (firebaseUid && user?.authProvider === 'google') {
+        const existingTimer = semesterSyncTimers.current[updated.id];
+        if (existingTimer) window.clearTimeout(existingTimer);
+        semesterSyncTimers.current[updated.id] = window.setTimeout(() => {
+          void saveFirestoreSemester(firebaseUid, updated).catch((err) => {
+            console.error('Could not sync semester to Firestore:', err);
+          });
+          delete semesterSyncTimers.current[updated.id];
+        }, 1200);
+      }
+    },
+    [firebaseUid, user?.authProvider],
+  );
 
   const handleRuleChanged = useCallback(
     async (ruleId: string) => {
@@ -145,8 +228,11 @@ export default function App() {
   );
 
   const handleSignOut = useCallback(async () => {
-    await api.logout();
+    Object.values(semesterSyncTimers.current).forEach((t) => window.clearTimeout(t));
+    semesterSyncTimers.current = {};
+    await Promise.all([api.logout(), signOutFirebase()]);
     setAuthToken(null);
+    setFirebaseUid(null);
     setUser(null);
     setSemesters([]);
     setSelectedSemesterId(null);
@@ -159,7 +245,7 @@ export default function App() {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  if (booting) {
+  if (booting || !authReady) {
     return (
       <div className="min-h-screen bg-gw-canvas text-gw-text flex items-center justify-center">
         <p className="text-sm text-gw-muted">Loading student grade workspace...</p>

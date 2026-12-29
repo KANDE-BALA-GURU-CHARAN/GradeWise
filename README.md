@@ -144,10 +144,10 @@ This repository includes `vercel.json` and `api/index.ts` so Vercel deploys the 
 
 ## Data & Privacy
 
-- No student data leaves your machine.
-- Local email account passwords are hashed using Node.js `crypto.scryptSync`.
-- `api/data/*.local.json`, `.env`, and `.env.local` are ignored in `.gitignore` so personal records are never committed to GitHub.
-- The **Google sign-in** flow runs in local profile mode until an OAuth client ID is configured.
+- **Continue with Google** uses **Firebase Authentication** (`signInWithPopup`) with cryptographic server-side ID token verification and saves Google users' profile and semester records privately in **Cloud Firestore** under strict owner-only security rules (`firestore.rules`).
+- Remember to add your live Vercel domain (or custom domain) under **Firebase Console → Authentication → Settings → Authorized domains** so the Google popup works on production URLs.
+- Guest and local VVITU Email sessions use the local JSON store (`api/data/*.local.json`, gitignored) with `crypto.scryptSync` password hashing.
+- `.env` and `.env.local` are ignored in `.gitignore` so secrets are never committed to GitHub.
 
 ---
 

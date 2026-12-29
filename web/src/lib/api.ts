@@ -65,6 +65,47 @@ export const api = {
     return res.user;
   },
 
+  firebaseGoogleLogin: async (idToken: string) => {
+    const res = await request<{ token: string; user: StudentProfile; firebaseUid: string }>(
+      '/auth/firebase-google',
+      {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      },
+    );
+    setAuthToken(res.token);
+    return { user: res.user, firebaseUid: res.firebaseUid };
+  },
+
+  firebaseSyncWorkspace: (payload: {
+    profile?: {
+      name: string;
+      hallTicketNo: string;
+      program: string;
+      branchId: string;
+      section: string;
+      presentSemester: number;
+      joinedYear: string;
+      expectedGradYear: string;
+      onboardingComplete: boolean;
+    };
+    semesters?: Array<{
+      semesterId: string;
+      semesterNumber: number;
+      branchId: string;
+      academicYear: string;
+      batch: string;
+      stage: WorkflowStage;
+      subjects: unknown[];
+      draftEntries: SubjectMarkRecord[];
+      officialResult: unknown;
+    }>;
+  }) =>
+    request<{ user: StudentProfile }>('/auth/firebase-sync', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   login: async (email: string, password: string) => {
     const res = await request<{ token: string; user: StudentProfile }>('/auth/login', {
       method: 'POST',
