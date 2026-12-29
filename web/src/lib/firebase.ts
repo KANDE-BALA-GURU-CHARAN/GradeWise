@@ -176,6 +176,10 @@ function stripUndefined<T>(value: T): T {
     return value.map((item) => stripUndefined(item)) as T;
   }
   if (value && typeof value === 'object') {
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null) {
+      return value;
+    }
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (v !== undefined) {
@@ -313,19 +317,21 @@ export async function saveFirestoreSemester(
     return;
   }
   const path = `users/${uid}/semesters/${semester.id}`;
-  const payload = stripUndefined({
-    ownerUid: uid,
-    semesterId: semester.id,
-    semesterNumber: Math.max(1, Math.min(8, Math.trunc(semester.semesterNumber))),
-    branchId: clampStr(semester.branchId, 40),
-    academicYear: clampStr(semester.academicYear, 20),
-    batch: clampStr(semester.batch, 20),
-    stage: Math.max(1, Math.min(5, Math.trunc(semester.currentStage))),
-    subjects: semester.subjects.slice(0, 20),
-    draftEntries: semester.draftEntries.slice(0, 20),
-    officialResult: semester.officialResult ?? null,
+  const payload = {
+    ...stripUndefined({
+      ownerUid: uid,
+      semesterId: semester.id,
+      semesterNumber: Math.max(1, Math.min(8, Math.trunc(semester.semesterNumber))),
+      branchId: clampStr(semester.branchId, 40),
+      academicYear: clampStr(semester.academicYear, 20),
+      batch: clampStr(semester.batch, 20),
+      stage: Math.max(1, Math.min(5, Math.trunc(semester.currentStage))),
+      subjects: semester.subjects.slice(0, 20),
+      draftEntries: semester.draftEntries.slice(0, 20),
+      officialResult: semester.officialResult ?? null,
+    }),
     updatedAt: serverTimestamp(),
-  });
+  };
 
   try {
     await setDoc(doc(db, 'users', uid, 'semesters', semester.id), payload);
