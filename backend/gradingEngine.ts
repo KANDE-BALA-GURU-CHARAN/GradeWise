@@ -292,10 +292,11 @@ export function calculateSubject(
   });
 
   const expectedTotalWeight = activeComponents.reduce((acc, c) => acc + c.weightPercent, 0) || 100;
-  const totalPercent =
-    totalWeightAvailable > 0
-      ? roundTo((totalWeightedSum / (missingComponents.length === 0 ? expectedTotalWeight : totalWeightAvailable)) * 100, 2)
-      : null;
+  const allComponentsEntered = activeComponents.length > 0 && missingComponents.length === 0;
+  // Never compute a final percentage or grade from partial marks (e.g., CAT-1 alone without CAT-2, ABL, SEM)
+  const totalPercent = allComponentsEntered
+    ? roundTo((totalWeightedSum / expectedTotalWeight) * 100, 2)
+    : null;
 
   const internalWeightedPercent =
     internalWeightMax > 0 ? roundTo((internalWeightedSum / internalWeightMax) * 100, 2) : null;
@@ -362,6 +363,8 @@ export function calculateSubject(
       estimatedGrade = passed ? 'P' : 'NP';
       estimatedGradePoint = null;
       gradingSourceLabel = 'Mandatory non-graded course (excluded from SGPA unless rule changes)';
+    } else if (totalWeightAvailable > 0) {
+      gradingSourceLabel = 'Incomplete marks — enter all exam components to calculate status';
     }
   } else if (status === 'absent') {
     estimatedGrade = 'AB';
@@ -376,6 +379,8 @@ export function calculateSubject(
     estimatedGrade = resolved.band.label;
     estimatedGradePoint = resolved.band.gradePoint;
     gradingSourceLabel = resolved.sourceLabel;
+  } else if (totalWeightAvailable > 0) {
+    gradingSourceLabel = 'Incomplete marks — enter all exam components to calculate grade';
   }
 
   const isIncludedInSgpa = (() => {

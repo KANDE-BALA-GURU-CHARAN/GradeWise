@@ -54,13 +54,12 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
   const semesterSyncTimers = useRef<Record<string, number>>({});
+  const restoredOnceRef = useRef(false);
+  const currentUserRef = useRef<StudentProfile | null>(null);
 
   useEffect(() => {
-    const unsubscribe = subscribeFirebaseAuth(() => {
-      setAuthReady(true);
-    });
-    return unsubscribe;
-  }, []);
+    currentUserRef.current = user;
+  }, [user]);
 
   // Flush pending Overview draft marks before navigating to any other screen (fixes Grade Predictor stale empty state!)
   const overviewFlushRef = useRef<(() => Promise<void>) | null>(null);
@@ -181,6 +180,43 @@ export default function App() {
     },
     [loadWorkspace],
   );
+
+  // Restore persisted Firebase Google session automatically on browser refresh
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = subscribeFirebaseAuth((fbUser) => {
+      if (!active) return;
+      if (restoredOnceRef.current) {
+        setAuthReady(true);
+        return;
+      }
+      restoredOnceRef.current = true;
+
+      if (!fbUser || !fbUser.emailVerified || currentUserRef.current) {
+        setAuthReady(true);
+        return;
+      }
+
+      void (async () => {
+        try {
+          const idToken = await fbUser.getIdToken();
+          const { user: restoredUser, firebaseUid: uid } = await api.firebaseGoogleLogin(idToken);
+          if (!active) return;
+          if (!currentUserRef.current) {
+            await handleAuthSuccess(restoredUser, uid);
+          }
+        } catch (err) {
+          console.error('Could not restore Firebase session on refresh:', err);
+        } finally {
+          if (active) setAuthReady(true);
+        }
+      })();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [handleAuthSuccess]);
 
   const handleDetailsSaved = useCallback(
     async (updatedUser: StudentProfile) => {

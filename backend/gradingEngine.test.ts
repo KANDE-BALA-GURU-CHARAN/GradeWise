@@ -421,3 +421,60 @@ test('No pre-populated subjects: semesters start completely empty until student 
   assert.equal(getSubjectsForBranchSemester('cse', 2, [manual], 'sem-cse-2').length, 0);
 });
 
+test('Incomplete marks do not produce a grade or enter SGPA until all required components are entered', () => {
+  const partialCases: Array<{ label: string; marks: Record<string, { value: number; kind: 'actual' | 'estimate' }>; mode: 'regular' | 'lab' }> = [
+    { label: 'Regular CAT-1 only', mode: 'regular', marks: { cat1: { value: 42, kind: 'actual' } } },
+    { label: 'Regular CAT-1 + CAT-2 + ABL (no SEM)', mode: 'regular', marks: { cat1: { value: 40, kind: 'actual' }, cat2: { value: 38, kind: 'actual' }, abl: { value: 28, kind: 'actual' } } },
+    { label: 'Regular SEM only', mode: 'regular', marks: { sem: { value: 85, kind: 'estimate' } } },
+    { label: 'Lab Internals only (no SEM)', mode: 'lab', marks: { lab: { value: 36, kind: 'actual' } } },
+    { label: 'Lab SEM only', mode: 'lab', marks: { sem: { value: 82, kind: 'estimate' } } },
+  ];
+
+  for (const tc of partialCases) {
+    const out = calculateSubject(
+      tc.mode === 'lab' ? labSubj : theorySubj,
+      {
+        subjectId: tc.mode === 'lab' ? labSubj.id : theorySubj.id,
+        courseMode: tc.mode,
+        status: 'graded',
+        attemptNumber: 1,
+        marks: tc.marks,
+      },
+      DEFAULT_GRADING_RULE,
+      null,
+      ctx,
+    );
+    assert.equal(out.hasMissingComponents, true, tc.label);
+    assert.equal(out.totalPercent, null, tc.label);
+    assert.equal(out.estimatedGrade, null, tc.label);
+    assert.equal(out.estimatedGradePoint, null, tc.label);
+    assert.equal(out.isIncludedInSgpa, false, tc.label);
+  }
+
+  // Mixed semester: 1 complete subject (A = 9) + 1 partial CAT-1-only subject => SGPA uses ONLY complete subject
+  const mixed = calculateSemesterFromMarks(
+    [theorySubj, labSubj],
+    [
+      {
+        subjectId: labSubj.id,
+        courseMode: 'lab',
+        status: 'graded',
+        attemptNumber: 1,
+        marks: { lab: { value: 32, kind: 'actual' }, sem: { value: 80, kind: 'actual' } }, // 80% -> A (9)
+      },
+      {
+        subjectId: theorySubj.id,
+        courseMode: 'regular',
+        status: 'graded',
+        attemptNumber: 1,
+        marks: { cat1: { value: 45, kind: 'actual' } }, // incomplete -> excluded
+      },
+    ],
+    DEFAULT_GRADING_RULE,
+    [],
+    ctx,
+  );
+  assert.equal(mixed.estimatedSgpa, 9);
+});
+
+

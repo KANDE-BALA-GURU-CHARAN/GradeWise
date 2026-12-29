@@ -88,17 +88,33 @@ function computeLiveSubjectPreview(entry: SubjectMarkRecord, mode: CourseMode) {
   let availWt = 0;
   let earnedWt = 0;
   let semPct: number | null = null;
+  let enteredCount = 0;
+  const missingLabels: string[] = [];
   for (const c of comps) {
     const val = entry.marks[c.key]?.value;
-    if (val === null || val === undefined || !Number.isFinite(val)) continue;
+    if (val === null || val === undefined || !Number.isFinite(val)) {
+      missingLabels.push(c.label);
+      continue;
+    }
+    enteredCount += 1;
     const clamped = Math.max(0, Math.min(c.maxMarks, val));
     availWt += c.weightPercent;
     earnedWt += (clamped / c.maxMarks) * c.weightPercent;
     if (c.key === 'sem') semPct = (clamped / c.maxMarks) * 100;
   }
-  if (availWt === 0) return { percent: null, gradeObj: null };
+  const totalCount = comps.length;
+  const isComplete = totalCount > 0 && missingLabels.length === 0;
+  if (!isComplete || availWt === 0) {
+    return { percent: null, gradeObj: null, enteredCount, totalCount, missingLabels };
+  }
   const pct = Math.round((earnedWt / availWt) * 10000) / 100;
-  return { percent: pct, gradeObj: getLiveGradeFromPercent(pct, semPct) };
+  return {
+    percent: pct,
+    gradeObj: getLiveGradeFromPercent(pct, semPct),
+    enteredCount,
+    totalCount,
+    missingLabels,
+  };
 }
 
 export function OverviewView({
@@ -649,7 +665,8 @@ export function OverviewView({
             if (!entry) return null;
             const mode: CourseMode = entry.courseMode === 'lab' ? 'lab' : 'regular';
             const components = getComponentsForMode(mode);
-            const { gradeObj } = computeLiveSubjectPreview(entry, mode);
+            const { gradeObj, enteredCount, totalCount, missingLabels } =
+              computeLiveSubjectPreview(entry, mode);
             const defaultKind: 'actual' | 'estimate' = isPastSemester ? 'actual' : 'estimate';
 
             return (
@@ -756,12 +773,25 @@ export function OverviewView({
                         </button>
                       </div>
 
-                      <div className="text-right min-w-[74px]">
+                      <div className="text-right min-w-[92px]">
                         <p className="text-[10px] uppercase tracking-wider text-gw-muted">
                           Est. Grade
                         </p>
-                        <p className="text-sm font-bold text-gw-text tabular-nums whitespace-nowrap">
-                          {gradeObj ? `${gradeObj.grade} (${gradeObj.point})` : '—'}
+                        <p
+                          className={`text-sm font-bold tabular-nums whitespace-nowrap ${
+                            gradeObj ? 'text-gw-text' : 'text-gw-muted'
+                          }`}
+                          title={
+                            missingLabels.length > 0
+                              ? `Enter ${missingLabels.join(', ')} to calculate grade`
+                              : undefined
+                          }
+                        >
+                          {gradeObj
+                            ? `${gradeObj.grade} (${gradeObj.point})`
+                            : enteredCount > 0
+                              ? `Pending (${enteredCount}/${totalCount})`
+                              : '—'}
                         </p>
                       </div>
 

@@ -47,24 +47,38 @@ export function GradePredictorView({
     );
   }
 
-  const sheetRows = activeSemester.activeCalculation.subjectOutcomes.map((o) => ({
-    id: o.subjectId,
-    name: o.name,
-    code: o.code,
-    grade: o.estimatedGrade,
-    gradePoint: o.estimatedGradePoint,
-    credits: o.credits,
-    note:
-      o.totalPercent === null
-        ? 'No marks entered yet'
-        : o.hasMissingComponents
-          ? `Partial estimate (${o.totalPercent.toFixed(1)}%)`
-          : o.hasAnyEstimate
-            ? `Expected score (${o.totalPercent.toFixed(1)}%)`
-            : `All actual (${o.totalPercent.toFixed(1)}%)`,
-  }));
+  const COMPONENT_LABELS: Record<string, string> = {
+    cat1: 'CAT-1',
+    cat2: 'CAT-2',
+    abl: 'ABL',
+    lab: 'Lab Internals',
+    sem: 'SEM',
+  };
+
+  const sheetRows = activeSemester.activeCalculation.subjectOutcomes.map((o) => {
+    const hasAnyEntered = o.componentBreakdown.some((c) => c.rawMarks !== null);
+    return {
+      id: o.subjectId,
+      name: o.name,
+      code: o.code,
+      grade: o.estimatedGrade,
+      gradePoint: o.estimatedGradePoint,
+      credits: o.credits,
+      note:
+        o.hasMissingComponents && hasAnyEntered
+          ? `Incomplete — enter ${o.missingComponents.map((k) => COMPONENT_LABELS[k] ?? k.toUpperCase()).join(', ')}`
+          : o.totalPercent === null
+            ? 'No marks entered yet'
+            : o.hasAnyEstimate
+              ? `Expected score (${o.totalPercent.toFixed(1)}%)`
+              : `All actual (${o.totalPercent.toFixed(1)}%)`,
+    };
+  });
 
   const hasAnyGrades = sheetRows.some((r) => r.grade !== null);
+  const hasPartialMarks = activeSemester.activeCalculation.subjectOutcomes.some(
+    (o) => o.hasMissingComponents && o.componentBreakdown.some((c) => c.rawMarks !== null),
+  );
 
   return (
     <div className="space-y-5">
@@ -103,7 +117,9 @@ export function GradePredictorView({
           <span>
             {sheetRows.length === 0
               ? `No subjects added for Semester ${activeSemester.semesterNumber} yet. Add your subjects manually in Overview to generate your expected grade sheet.`
-              : `No marks entered for Semester ${activeSemester.semesterNumber} yet. Enter any CAT, ABL, Lab, or SEM score in Overview to calculate your expected grades immediately.`}
+              : hasPartialMarks
+                ? `Grades stay hidden until all exam marks are entered (CAT-1, CAT-2, ABL, SEM for Regular; Lab Internals, SEM for Lab). Complete the remaining marks in Overview.`
+                : `No marks entered for Semester ${activeSemester.semesterNumber} yet. Enter all CAT, ABL, Lab, and SEM scores in Overview to calculate your expected grades.`}
           </span>
           <button
             type="button"
