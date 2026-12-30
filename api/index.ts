@@ -3,7 +3,7 @@ import { createApiRouter } from '../backend/router.js';
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 // Ensure req.url always begins with /api whether Vercel preserves or strips the prefix
 app.use((req: Request, _res: Response, next: NextFunction) => {

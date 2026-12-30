@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, Save } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Save, ScanLine } from 'lucide-react';
 import type { EnrichedSemester, ScreenId, StudentProfile } from '../types';
 import { api } from '../lib/api';
 import { EmptyState, KindTag, PageHeader, SectionCard } from './ui';
@@ -11,6 +11,7 @@ interface EstimateVsActualViewProps {
   onSelectSemester: (id: string) => void;
   onSemesterUpdated: (sem: EnrichedSemester) => void;
   onOpenAnalyzerComparison: () => void;
+  onOpenImport?: () => void;
   onNavigate: (screen: ScreenId) => void;
 }
 
@@ -33,6 +34,7 @@ export function EstimateVsActualView({
   onSelectSemester,
   onSemesterUpdated,
   onOpenAnalyzerComparison,
+  onOpenImport,
   onNavigate,
 }: EstimateVsActualViewProps) {
   const visibleSemesters = useMemo(
@@ -156,6 +158,16 @@ export function EstimateVsActualView({
                 </option>
               ))}
             </select>
+            {onOpenImport && (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gw-accent/40 bg-gw-accent-soft px-3 py-2 text-xs font-semibold text-gw-accent hover:bg-gw-accent/20 cursor-pointer"
+              >
+                <ScanLine className="h-3.5 w-3.5" />
+                Scan Result
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenAnalyzerComparison}
@@ -325,14 +337,26 @@ export function EstimateVsActualView({
                     <p className="mt-1 text-xs text-gw-muted">
                       Add your subjects manually in Overview to compare expected and official grades here.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('overview')}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-gw-accent px-3.5 py-2 text-xs font-medium text-white hover:bg-gw-accent-hover cursor-pointer"
-                    >
-                      Go to Overview
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </button>
+                    <div className="mt-3 flex flex-wrap justify-center gap-2">
+                      {onOpenImport && (
+                        <button
+                          type="button"
+                          onClick={onOpenImport}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-gw-accent px-3.5 py-2 text-xs font-medium text-white hover:bg-gw-accent-hover cursor-pointer"
+                        >
+                          <ScanLine className="h-3.5 w-3.5" />
+                          Scan / Paste Result
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('overview')}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-gw-border-strong bg-gw-surface px-3.5 py-2 text-xs font-medium text-gw-text hover:bg-gw-surface-hover cursor-pointer"
+                      >
+                        Go to Overview
+                        <ArrowRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               )}

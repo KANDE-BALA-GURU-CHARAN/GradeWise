@@ -12,7 +12,7 @@ const __dirname = path.dirname(__filename);
 async function start() {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '6mb' }));
 
   // Mount GradeWise API routes under /api
   app.use('/api', createApiRouter());

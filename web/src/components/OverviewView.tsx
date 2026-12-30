@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Plus, Save, Trash2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Plus, Save, ScanLine, Trash2 } from 'lucide-react';
 import type {
   AssessmentKey,
   BranchOption,
@@ -20,6 +20,8 @@ interface OverviewViewProps {
   onSelectSemester: (id: string) => void;
   onSemesterUpdated: (sem: EnrichedSemester) => void;
   onNavigate: (screen: ScreenId) => void;
+  onOpenImport?: () => void;
+  importRevision?: number;
   registerFlushHandler?: (fn: (() => Promise<void>) | null) => void;
 }
 
@@ -125,6 +127,8 @@ export function OverviewView({
   onSelectSemester,
   onSemesterUpdated,
   onNavigate,
+  onOpenImport,
+  importRevision = 0,
   registerFlushHandler,
 }: OverviewViewProps) {
   // Strictly cap displayed semesters to 1..presentSemester (never show future semesters)
@@ -214,7 +218,7 @@ export function OverviewView({
     if (entries.length === 0) {
       setAddingSubject(true);
     }
-  }, [activeSemester?.id, subjectIdsKey]);
+  }, [activeSemester?.id, subjectIdsKey, importRevision]);
 
   const commitSave = useCallback(
     async (silent = false) => {
@@ -535,14 +539,26 @@ export function OverviewView({
           <span>
             <strong className="font-semibold text-gw-text">Marks & Weights:</strong> Regular — CAT-1 (45→15), CAT-2 (45→15), ABL (30/30, raw), SEM (100→40) · total 100. Lab — Lab Internals (40/40), SEM (100→60).
           </span>
-          <button
-            type="button"
-            onClick={() => setAddingSubject((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-gw-border-strong bg-gw-surface px-2.5 py-1 text-xs font-medium text-gw-text hover:bg-gw-surface-hover whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Add subject
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenImport && (
+              <button
+                type="button"
+                onClick={onOpenImport}
+                className="inline-flex items-center gap-1 rounded-lg border border-gw-accent/40 bg-gw-accent-soft px-2.5 py-1 text-xs font-semibold text-gw-accent hover:bg-gw-accent/20 whitespace-nowrap cursor-pointer"
+              >
+                <ScanLine className="h-3.5 w-3.5" />
+                Scan / Paste Result
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setAddingSubject((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-lg border border-gw-border-strong bg-gw-surface px-2.5 py-1 text-xs font-medium text-gw-text hover:bg-gw-surface-hover whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add subject
+            </button>
+          </div>
         </div>
       )}
 

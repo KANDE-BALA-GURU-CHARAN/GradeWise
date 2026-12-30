@@ -3,6 +3,7 @@ import type {
   BranchOption,
   EnrichedSemester,
   GradingRuleConfig,
+  ImportMode,
   ScreenId,
   StudentProfile,
   TargetPlanState,
@@ -25,6 +26,7 @@ import { PerformanceAnalyzerView } from './components/PerformanceAnalyzerView';
 import { EstimateVsActualView } from './components/EstimateVsActualView';
 import { GradingRulesView } from './components/GradingRulesView';
 import { AccountModal } from './components/AccountModal';
+import { ResultImportModal } from './components/ResultImportModal';
 
 export default function App() {
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
@@ -50,6 +52,11 @@ export default function App() {
   const [analyzerMode, setAnalyzerMode] = useState<'target' | 'comparison'>('target');
   const [targetPlan, setTargetPlan] = useState<TargetPlanState | null>(null);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [importModal, setImportModal] = useState<{ open: boolean; mode: ImportMode }>({
+    open: false,
+    mode: 'both',
+  });
+  const [importRevision, setImportRevision] = useState(0);
 
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
@@ -373,6 +380,8 @@ export default function App() {
           onSelectSemester={setSelectedSemesterId}
           onSemesterUpdated={handleSemesterUpdated}
           onNavigate={(screen) => void navigateTo(screen)}
+          onOpenImport={() => setImportModal({ open: true, mode: 'both' })}
+          importRevision={importRevision}
           registerFlushHandler={registerFlushHandler}
         />
       )}
@@ -424,6 +433,7 @@ export default function App() {
           onSelectSemester={setSelectedSemesterId}
           onSemesterUpdated={handleSemesterUpdated}
           onOpenAnalyzerComparison={() => void navigateTo('analyzer', 'comparison')}
+          onOpenImport={() => setImportModal({ open: true, mode: 'official' })}
           onNavigate={(screen) => void navigateTo(screen)}
         />
       )}
@@ -443,6 +453,29 @@ export default function App() {
           onClose={() => setAccountOpen(false)}
           onUpdated={handleDetailsSaved}
           onSignOut={handleSignOut}
+        />
+      )}
+
+      {importModal.open && (
+        <ResultImportModal
+          semesters={semesters.filter(
+            (s) => s.semesterNumber >= 1 && s.semesterNumber <= user.presentSemester,
+          )}
+          initialSemesterId={selectedSemesterId}
+          branchHint={branches.find((b) => b.id === user.branchId)?.abbreviation ?? user.branchId}
+          defaultImportMode={importModal.mode}
+          onClose={() => setImportModal((prev) => ({ ...prev, open: false }))}
+          onImported={({ semester, targetPlan: nextPlan, navigateTo: nextScreen, analyzerMode: nextAnalyzerMode }) => {
+            handleSemesterUpdated(semester);
+            setSelectedSemesterId(semester.id);
+            setImportRevision((r) => r + 1);
+            if (nextPlan) {
+              setTargetPlan(nextPlan);
+            }
+            if (nextScreen) {
+              void navigateTo(nextScreen, nextAnalyzerMode);
+            }
+          }}
         />
       )}
     </AppShell>

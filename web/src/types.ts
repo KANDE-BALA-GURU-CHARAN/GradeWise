@@ -101,3 +101,40 @@ export interface TargetPlanState {
   targetSgpa: number;
   subjects: TargetSubjectDraft[];
 }
+
+export type ImportMode = 'marks' | 'official' | 'both';
+
+export interface ScannedMarks {
+  cat1: number | null;
+  cat2: number | null;
+  abl: number | null;
+  lab: number | null;
+  sem: number | null;
+}
+
+export interface ScannedSubjectItem {
+  code: string;
+  name: string;
+  credits: number;
+  courseMode: CourseMode;
+  marks: ScannedMarks;
+  actualGrade: string | null;
+  actualGradePoint: number | null;
+  status: CourseStatus;
+}
+
+export interface ScannedStudentMeta {
+  name: string | null;
+  hallTicketNo: string | null;
+  branch: string | null;
+  semesterNumber: number | null;
+  sgpa: number | null;
+}
+
+export interface ScannedResultPayload {
+  sourceSummary: string;
+  student: ScannedStudentMeta;
+  subjects: ScannedSubjectItem[];
+  warnings: string[];
+}
+

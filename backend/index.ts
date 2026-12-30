@@ -5,7 +5,7 @@ import { createApiRouter } from './router.js';
 const PORT = Number(process.env.API_PORT || 4000);
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '6mb' }));
 
 // Restrict CORS strictly to local frontend dev origins
 app.use((req, res, next) => {

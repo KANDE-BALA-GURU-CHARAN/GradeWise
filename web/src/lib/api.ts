@@ -5,7 +5,10 @@ import type {
   EnrichedSemester,
   EstimateVsActualSummary,
   GradingRuleConfig,
+  ImportMode,
   PredictionPayload,
+  ScannedResultPayload,
+  ScannedSubjectItem,
   StudentProfile,
   SubjectMarkRecord,
   TargetSgpaResult,
@@ -240,4 +243,36 @@ export const api = {
       minCohortSize: number;
       isSynthetic: boolean;
     }>(`/cohorts?branchId=${encodeURIComponent(branchId)}&semesterNumber=${semesterNumber}`),
+
+  scanResult: (payload: {
+    fileDataBase64?: string;
+    mimeType?: string;
+    pastedText?: string;
+    semesterNumber?: number;
+    branchHint?: string;
+  }) =>
+    request<ScannedResultPayload>('/import/scan', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  importSemesterData: (
+    semesterId: string,
+    payload: {
+      mode: ImportMode;
+      markKind: 'actual' | 'estimate';
+      officialSgpa: number | null;
+      subjects: ScannedSubjectItem[];
+    },
+  ) =>
+    request<{
+      semester: EnrichedSemester;
+      importedCount: number;
+      marksImportedCount: number;
+      officialImportedCount: number;
+    }>(`/semesters/${encodeURIComponent(semesterId)}/import`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
+

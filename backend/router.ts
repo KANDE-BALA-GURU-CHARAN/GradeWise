@@ -21,6 +21,12 @@ import {
   verifySessionToken,
 } from './store/localStore.js';
 import { verifyFirebaseIdToken } from './firebaseAuth.js';
+import {
+  MAX_SCAN_SUBJECTS,
+  ScanError,
+  scanResultDocument,
+  type ScannedMarks,
+} from './resultScanner.js';
 import type {
   AssessmentKey,
   CourseMode,
@@ -968,6 +974,248 @@ export function createApiRouter(): express.Router {
     saveDatabase();
     const rule = getActiveRule(req.userId!);
     res.json({ semester: enrichSemester(sem, rule) });
+  });
+
+  // --- One-Tap Result Scan / Paste Import (server-side Gemini Interactions API) ---
+  router.post('/import/scan', requireAuth, async (req: AuthedRequest, res) => {
+    const body = isPlainObject(req.body) ? req.body : {};
+    const semNum = Number(body.semesterNumber);
+    try {
+      const result = await scanResultDocument({
+        fileDataBase64: typeof body.fileDataBase64 === 'string' ? body.fileDataBase64 : undefined,
+        mimeType: typeof body.mimeType === 'string' ? body.mimeType : undefined,
+        pastedText: typeof body.pastedText === 'string' ? body.pastedText : undefined,
+        semesterNumber: Number.isInteger(semNum) && semNum >= 1 && semNum <= 8 ? semNum : undefined,
+        branchHint: typeof body.branchHint === 'string' ? body.branchHint : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      if (err instanceof ScanError) {
+        res.status(err.status).json({ error: err.message });
+        return;
+      }
+      res.status(502).json({ error: 'Unable to scan this document right now. Please try again.' });
+    }
+  });
+
+  // Atomically import reviewed subjects, marks, and/or official grades into a semester
+  router.post('/semesters/:id/import', requireAuth, (req: AuthedRequest, res) => {
+    const userSemesters = getUserSemesters(req.userId!);
+    const sem = userSemesters.find((s) => s.id === req.params.id);
+    if (!sem) {
+      res.status(404).json({ error: 'Semester not found.' });
+      return;
+    }
+
+    const body = isPlainObject(req.body) ? req.body : {};
+    const mode = body.mode === 'marks' || body.mode === 'official' || body.mode === 'both' ? body.mode : 'both';
+    const markKind: 'actual' | 'estimate' = body.markKind === 'estimate' ? 'estimate' : 'actual';
+    const incoming = Array.isArray(body.subjects) ? body.subjects : [];
+    if (incoming.length === 0) {
+      res.status(400).json({ error: 'No subjects to import.' });
+      return;
+    }
+
+    const db = getDb();
+    const existingSubjects = getSubjectsForBranchSemester(sem.branchId, sem.semesterNumber, db.customSubjects, sem.id);
+    const byCode = new Map(existingSubjects.map((s) => [s.code.trim().toUpperCase(), s]));
+    const allowedStatuses: CourseStatus[] = ['graded', 'non_graded', 'absent', 'incomplete', 'failed'];
+
+    let importedCount = 0;
+    let marksImportedCount = 0;
+    let officialImportedCount = 0;
+    const now = new Date().toISOString();
+
+    const importedOfficialRows: OfficialSubjectResult[] = [];
+    const seenSubjectIds = new Set<string>();
+
+    for (const raw of incoming.slice(0, MAX_SCAN_SUBJECTS)) {
+      if (!isPlainObject(raw)) continue;
+      const code = typeof raw.code === 'string' ? raw.code.trim().toUpperCase().replace(/[<>]/g, '').slice(0, 16) : '';
+      const name = typeof raw.name === 'string' ? raw.name.trim().toUpperCase().replace(/[<>]/g, '').slice(0, 80) : '';
+      if (!code || !name) continue;
+
+      const courseMode: CourseMode = raw.courseMode === 'lab' ? 'lab' : 'regular';
+      const creditsNum = Number(raw.credits);
+      const credits = Number.isFinite(creditsNum) ? Math.max(0, Math.min(10, creditsNum)) : courseMode === 'lab' ? 1.5 : 3;
+      const isGraded = credits > 0;
+      const status: CourseStatus = allowedStatuses.includes(raw.status as CourseStatus)
+        ? (raw.status as CourseStatus)
+        : isGraded
+          ? 'graded'
+          : 'non_graded';
+
+      let subj = byCode.get(code);
+      if (!subj) {
+        if (existingSubjects.length >= MAX_SCAN_SUBJECTS) continue;
+        const newId = `custom-${crypto.randomUUID().slice(0, 8)}`;
+        subj = {
+          id: newId,
+          code,
+          name,
+          branchId: sem.branchId,
+          semesterNumber: sem.semesterNumber,
+          credits,
+          category: courseMode === 'lab' ? 'Laboratory' : credits === 0 ? 'Mandatory Non-Graded' : 'Core Theory',
+          isGraded,
+          isSyntheticCatalog: false,
+          ownerUserId: req.userId,
+          semesterId: sem.id,
+          scheme: getSchemeForCourseMode(courseMode),
+        };
+        db.customSubjects.push(subj);
+        existingSubjects.push(subj);
+        byCode.set(code, subj);
+      } else if (subj.ownerUserId === req.userId) {
+        const csIdx = db.customSubjects.findIndex((cs) => cs.id === subj!.id && cs.ownerUserId === req.userId);
+        if (csIdx >= 0) {
+          db.customSubjects[csIdx] = {
+            ...db.customSubjects[csIdx],
+            name,
+            credits,
+            category: courseMode === 'lab' ? 'Laboratory' : credits === 0 ? 'Mandatory Non-Graded' : 'Core Theory',
+            isGraded,
+            scheme: getSchemeForCourseMode(courseMode),
+          };
+          subj = db.customSubjects[csIdx];
+        }
+      }
+
+      if (seenSubjectIds.has(subj.id)) continue;
+      seenSubjectIds.add(subj.id);
+      importedCount += 1;
+
+      let entry = sem.draftEntries.find((e) => e.subjectId === subj!.id);
+      if (!entry) {
+        entry = {
+          subjectId: subj.id,
+          customCode: code,
+          customName: name,
+          customCredits: credits,
+          courseMode,
+          status: isGraded ? 'graded' : 'non_graded',
+          attemptNumber: 1,
+          marks: {},
+        };
+        sem.draftEntries.push(entry);
+      } else if (mode === 'marks' || mode === 'both') {
+        entry.customCode = code;
+        entry.customName = name;
+        entry.customCredits = credits;
+        entry.courseMode = courseMode;
+      }
+
+      if ((mode === 'marks' || mode === 'both') && isPlainObject(raw.marks)) {
+        const rawMarks = raw.marks as Partial<ScannedMarks>;
+        const effectiveScheme = getSchemeForCourseMode(courseMode);
+        let touched = false;
+        for (const comp of effectiveScheme.components) {
+          if (!comp.enabled || comp.maxMarks <= 0) continue;
+          const v = rawMarks[comp.key as keyof ScannedMarks];
+          if (v === null || v === undefined || (v as unknown) === '') continue;
+          const num = Number(v);
+          if (!Number.isFinite(num)) continue;
+          entry.marks[comp.key as AssessmentKey] = {
+            value: clampMark(num, comp.maxMarks),
+            kind: markKind,
+          };
+          touched = true;
+        }
+        if (touched) marksImportedCount += 1;
+      }
+
+      if (mode === 'official' || mode === 'both') {
+        const rawGrade = typeof raw.actualGrade === 'string' && raw.actualGrade.trim()
+          ? raw.actualGrade.trim().toUpperCase().slice(0, 6)
+          : null;
+        const rawPt = raw.actualGradePoint === null || raw.actualGradePoint === undefined || raw.actualGradePoint === ''
+          ? null
+          : Math.max(0, Math.min(10, Number(raw.actualGradePoint)));
+        const validPt = rawPt !== null && Number.isFinite(rawPt) ? rawPt : null;
+        if (rawGrade !== null || validPt !== null || status === 'absent' || status === 'failed' || status === 'non_graded') {
+          importedOfficialRows.push({
+            subjectId: subj.id,
+            actualGrade: rawGrade,
+            actualGradePoint: validPt,
+            status,
+            attemptNumber: 1,
+            isOfficialEntry: true,
+            enteredAt: now,
+          });
+          officialImportedCount += 1;
+        }
+      }
+    }
+
+    const rule = getActiveRule(req.userId!);
+
+    if ((mode === 'official' || mode === 'both') && importedOfficialRows.length > 0) {
+      const mergedMap = new Map<string, OfficialSubjectResult>();
+      if (sem.officialResult) {
+        for (const existingRow of sem.officialResult.subjects) {
+          mergedMap.set(existingRow.subjectId, existingRow);
+        }
+      }
+      for (const newRow of importedOfficialRows) {
+        mergedMap.set(newRow.subjectId, newRow);
+      }
+      const merged = Array.from(mergedMap.values());
+      const subjLookup = new Map(existingSubjects.map((s) => [s.id, s]));
+      const computedSgpa = calculateSgpa(
+        merged.map((it) => {
+          const s = subjLookup.get(it.subjectId);
+          const included =
+            Boolean(s?.isGraded) &&
+            it.status !== 'non_graded' &&
+            it.status !== 'incomplete' &&
+            (it.status === 'absent' ? rule.includeAbsentCreditsInDenominator : true) &&
+            (it.status === 'failed' || it.actualGradePoint === 0 ? rule.includeFailedCreditsInDenominator : true) &&
+            it.actualGradePoint !== null;
+          return { credits: s?.credits ?? 0, gradePoint: it.actualGradePoint, included };
+        }),
+        rule.roundingDecimals,
+      );
+
+      const officialSgpaInput = body.officialSgpa;
+      const parsedOfficialSgpa =
+        officialSgpaInput === null || officialSgpaInput === undefined || officialSgpaInput === ''
+          ? computedSgpa
+          : Number(officialSgpaInput);
+      const finalOfficialSgpa =
+        parsedOfficialSgpa !== null && Number.isFinite(parsedOfficialSgpa)
+          ? Math.max(0, Math.min(10, Math.round(parsedOfficialSgpa * 100) / 100))
+          : computedSgpa;
+
+      const correctionLog = sem.officialResult ? [...sem.officialResult.correctionLog] : [];
+      if (sem.officialResult) {
+        correctionLog.push({
+          correctedAt: now,
+          reason: 'Imported via One-Tap Result Scan',
+          previousSgpa: sem.officialResult.officialSgpa,
+        });
+      }
+
+      sem.officialResult = {
+        id: sem.officialResult?.id ?? `off-${crypto.randomUUID().slice(0, 8)}`,
+        enteredAt: now,
+        officialSgpa: finalOfficialSgpa,
+        computedSgpaFromPoints: computedSgpa,
+        subjects: merged,
+        correctionLog,
+        isSynthetic: false,
+      };
+      sem.currentStage = 5;
+    }
+
+    sem.updatedAt = now;
+    saveDatabase();
+
+    res.status(201).json({
+      semester: enrichSemester(sem, rule),
+      importedCount,
+      marksImportedCount,
+      officialImportedCount,
+    });
   });
 
   // Save an immutable stage snapshot (Stages 1..4) without overwriting prior stages
